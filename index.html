@@ -625,6 +625,10 @@ function txForMonth() {
   return loadTx().filter(t => {
     const d = new Date(t.date + 'T00:00:00');
     return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
+  }).sort((a, b) => {
+    // Newest date first; same date → most recently added first
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    return (b.id || '').localeCompare(a.id || '');
   });
 }
 
