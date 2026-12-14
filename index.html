@@ -466,6 +466,7 @@
       <div class="confirm-date" id="confirmDate" style="font-size:12px;color:var(--muted)">—</div>
     </div>
     <div id="confirmRaw" style="display:none;font-size:11px;color:var(--muted);background:var(--surface2);border-radius:10px;padding:8px 10px;margin:6px 0 10px;max-height:64px;overflow:auto;white-space:pre-wrap"></div>
+    <button class="btn btn-outline" id="pasteSmsBtn" style="margin:0 0 12px;padding:10px;font-size:13px" onclick="pasteBankMessage()">📋 Pegar SMS del banco</button>
     <div class="form-group" style="margin-top:4px">
       <label>Valor del pago</label>
       <input type="number" id="confirmAmountInput" placeholder="Ej: 150000" inputmode="decimal"
@@ -1308,7 +1309,7 @@ function renderSettings() {
       <button class="btn btn-primary" onclick="simulateShortcut()">Probar lectura</button>
     </div>
 
-    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.2 · lector de SMS y correos</div>
+    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.3 · lector de SMS y correos</div>
 
     <div class="section-title">Datos</div>
     <div class="card">
@@ -1441,6 +1442,20 @@ function handleIncoming(tx) {
   // Si no llegó texto, lo mostramos para saber qué envió el atajo
   const raw = tx.raw || (tx.amount ? '' : '⚠️ El atajo no envió el texto del mensaje. La app recibió: ' + decodeURIComponentSafe(tx.receivedURL || ''));
   setTimeout(() => openConfirmModal({ merchant: tx.merchant, amount: tx.amount, date: tx.date, note: tx.note, raw, category }), 600);
+}
+
+// Lee un SMS copiado y llena valor, comercio, fecha y categoría
+async function pasteBankMessage() {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch {}
+  if (!text || !text.trim()) text = prompt('Pega aquí el SMS o correo del banco:') || '';
+  text = text.trim();
+  if (!text) return;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  const parsed = parseBankMessage(text, today);
+  const tx = { merchant: parsed.merchant, amount: parsed.amount, date: parsed.date, note: document.getElementById('confirmNote').value || '', raw: text, isIncome: parsed.isIncome };
+  openConfirmModal({ ...tx, category: incomingCategory(tx) });
+  if (!parsed.amount) showToast('No encontré el valor en ese texto');
 }
 
 function decodeURIComponentSafe(s) {
