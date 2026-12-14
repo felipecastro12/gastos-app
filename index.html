@@ -389,17 +389,28 @@
   .bar-row .bar-val { font-size: 12px; font-weight: 600; width: 70px; text-align: right; flex-shrink: 0; }
 
   /* FILTRO POR CATEGORÍA */
-  .chip-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 20px 6px; margin: 0 -20px 14px; scrollbar-width: none; }
-  .chip-row::-webkit-scrollbar { display: none; }
-  .chip {
-    flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
-    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-    border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 500; cursor: pointer;
-    white-space: nowrap; transition: all .15s;
+  .filter-btn {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px 14px; margin-bottom: 12px; color: var(--text); font-size: 14px; cursor: pointer; text-align: left;
   }
-  .chip .chip-count { font-size: 11px; color: var(--muted); background: var(--surface2); border-radius: 999px; padding: 1px 7px; }
-  .chip.active { background: rgba(76,125,240,.14); border-color: var(--accent); color: var(--text); }
-  .chip.active .chip-count { background: rgba(76,125,240,.25); color: var(--text); }
+  .filter-btn .fb-icon { font-size: 18px; }
+  .filter-btn .fb-label { flex: 1; }
+  .filter-btn .fb-label small { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 2px; }
+  .filter-btn .fb-chev { color: var(--muted); font-size: 13px; }
+  .filter-sheet-title { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; margin: 4px 0 8px; }
+  .filter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px; }
+  .filter-grid.two { grid-template-columns: repeat(2, 1fr); }
+  .filter-tile {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px 6px 10px; color: var(--text); cursor: pointer; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; transition: border-color .15s, background .15s;
+  }
+  .filter-tile .ft-icon { font-size: 24px; line-height: 1.2; }
+  .filter-tile .ft-name { font-size: 12px; font-weight: 600; }
+  .filter-tile .ft-meta { font-size: 11px; color: var(--muted); }
+  .filter-tile.empty { opacity: .4; }
+  .filter-tile.active { border-color: var(--accent); background: rgba(76,125,240,.14); }
   .filter-summary { display: flex; justify-content: space-between; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
   .filter-summary .fs-title { font-size: 14px; font-weight: 600; }
   .filter-summary .fs-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
@@ -526,6 +537,15 @@
     <br>
     <button class="btn btn-primary" onclick="confirmTransaction()">Confirmar y guardar</button>
     <button class="btn btn-outline" onclick="closeModal('confirmModal')">Cancelar</button>
+  </div>
+</div>
+
+<!-- MODAL: Filtrar por categoría -->
+<div class="modal-overlay" id="filterModal" onclick="closeModal('filterModal')">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-handle"></div>
+    <h2>Filtrar movimientos</h2>
+    <div id="filterSheet"></div>
   </div>
 </div>
 
@@ -1215,8 +1235,38 @@ function matchesFilter(t, f = listFilter) {
 }
 function setListFilter(f) {
   listFilter = f;
+  closeModal('filterModal');
   renderList();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+function openFilterModal() {
+  const txs = txForMonth();
+  const tile = (id, icon, name, list) => {
+    const n = list.length, sum = list.reduce((s, t) => s + t.amount, 0);
+    return `<button class="filter-tile ${listFilter === id ? 'active' : ''} ${n ? '' : 'empty'}" onclick="setListFilter('${id}')">
+      <span class="ft-icon">${icon}</span>
+      <span class="ft-name">${name}</span>
+      <span class="ft-meta">${n ? fmt(sum) : 'Sin movimientos'}</span>
+      ${n ? `<span class="ft-meta">${n} mov.</span>` : ''}
+    </button>`;
+  };
+  document.getElementById('filterSheet').innerHTML = `
+    <div class="filter-sheet-title">General</div>
+    <div class="filter-grid two">
+      ${tile('all', '🗂️', 'Todas', txs)}
+      ${FILTER_GROUPS.map(g => tile(g.id, g.icon, g.name, txs.filter(t => g.test(t.category)))).join('')}
+    </div>
+    <div class="filter-sheet-title">Gastos</div>
+    <div class="filter-grid">
+      ${CATEGORIES.filter(c => c.type === 'gasto').map(c => tile(c.id, c.icon, c.name, txs.filter(t => t.category === c.id))).join('')}
+    </div>
+    <div class="filter-sheet-title">Ingresos, ahorro e inversión</div>
+    <div class="filter-grid">
+      ${CATEGORIES.filter(c => c.type !== 'gasto').map(c => tile(c.id, c.icon, c.name, txs.filter(t => t.category === c.id))).join('')}
+    </div>`;
+  openModal('filterModal');
+}
+
 function openCategoryList(catId) {
   listFilter = catId;
   showPage('list');
@@ -1255,18 +1305,17 @@ function renderList() {
     </div>
 
     <!-- FILTRO POR CATEGORÍA -->
-    <div class="section-title">Filtrar por categoría</div>
-    <div class="chip-row">
-      <button class="chip ${listFilter==='all'?'active':''}" onclick="setListFilter('all')">Todas <span class="chip-count">${allTxs.length}</span></button>
-      ${FILTER_GROUPS.map(g => {
-        const n = allTxs.filter(t => g.test(t.category)).length;
-        return n || listFilter===g.id ? `<button class="chip ${listFilter===g.id?'active':''}" onclick="setListFilter('${g.id}')">${g.icon} ${g.name} <span class="chip-count">${n}</span></button>` : '';
-      }).join('')}
-      ${CATEGORIES.map(c => {
-        const n = allTxs.filter(t => t.category === c.id).length;
-        return n || listFilter===c.id ? `<button class="chip ${listFilter===c.id?'active':''}" onclick="setListFilter('${c.id}')">${c.icon} ${c.name} <span class="chip-count">${n}</span></button>` : '';
-      }).join('')}
-    </div>
+    ${(() => {
+      const g = FILTER_GROUPS.find(x => x.id === listFilter);
+      const c = listFilter === 'all' || g ? null : getCat(listFilter);
+      const icon = listFilter === 'all' ? '🗂️' : g ? g.icon : c.icon;
+      const name = listFilter === 'all' ? 'Todas las categorías' : g ? g.name : c.name;
+      return `<button class="filter-btn" onclick="openFilterModal()">
+        <span class="fb-icon">${icon}</span>
+        <span class="fb-label"><small>Filtrar por categoría</small>${name}</span>
+        <span class="fb-chev">Cambiar ▾</span>
+      </button>`;
+    })()}
 
     ${listFilter !== 'all' ? (() => {
       const g = FILTER_GROUPS.find(x => x.id === listFilter);
@@ -1281,7 +1330,7 @@ function renderList() {
         </div>
         <div style="display:flex;align-items:center;gap:10px">
           <div class="fs-amount">${fmt(sum)}</div>
-          <button class="chip" style="padding:5px 10px" onclick="setListFilter('all')" aria-label="Quitar filtro">✕</button>
+          <button onclick="setListFilter('all')" aria-label="Quitar filtro" style="background:var(--surface2);border:1px solid var(--border);color:var(--muted);border-radius:999px;width:30px;height:30px;font-size:13px;cursor:pointer">✕</button>
         </div>
       </div>`;
     })() : ''}
@@ -1301,10 +1350,6 @@ function renderList() {
   document.querySelectorAll('.tx-item').forEach(el => {
     el.addEventListener('click', () => openEdit(el.dataset.id));
   });
-  // Muestra el filtro activo dentro de la fila de categorías
-  const row = document.querySelector('#page-list .chip-row');
-  const active = row && row.querySelector('.chip.active');
-  if (row && active) row.scrollLeft = active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2;
 }
 
 // ─── EDIT MODAL ───────────────────────────────────────────────────────────────
