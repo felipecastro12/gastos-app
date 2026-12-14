@@ -677,6 +677,22 @@ function parseDateCO(text, todayISO) {
   return iso > todayISO ? todayISO : iso;
 }
 
+// Transferencias y pagos QR / llave (Bancolombia, Bre-B):
+// "...a Wompi SAS desde producto"  ·  "...a la llave @pauly23 desde tu cuenta *4674 a PAULA ANDREA el 04/12"
+// "...por codigo QR desde tu cuenta *4674 a la llave 0089362935 el 04/12"
+function transferRecipient(raw) {
+  if (!/(transferiste|pagaste|enviaste|transferencia|pago)/i.test(raw)) return '';
+  const re = /(?:^|\s)[aA]\s+(?!(?:la|las|los|el|tu|su|una?|tus|sus)\s)([^\s$*\d][^$*]*?)(?=\s+(?:el\s+\d|desde\b|por\b|con\b|a\s+las\b)|[.,;]\s|\.?$)/g;
+  for (const m of raw.matchAll(re)) {
+    const name = cleanMerchant(m[1]);
+    if (name && name.length >= 2) return name;
+  }
+  const llave = raw.match(/llave\s+([@\w.\-]+)/i);
+  if (llave) return (/\bqr\b/i.test(raw) ? 'PAGO QR ' : 'LLAVE ') + llave[1].toUpperCase().replace(/[.,]$/, '');
+  if (/\bqr\b/i.test(raw)) return 'PAGO QR';
+  return '';
+}
+
 function parseBankMessage(text, todayISO) {
   const raw = String(text || '').replace(/\r/g, '').replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').trim();
   const result = { amount: 0, merchant: '', date: todayISO, isIncome: false, raw };
@@ -686,7 +702,8 @@ function parseBankMessage(text, todayISO) {
 
   result.isIncome = INCOME_RE.test(raw);
 
-  for (const re of MERCHANT_PATTERNS) {
+  result.merchant = /(transferiste|pagaste|enviaste)/i.test(raw) ? transferRecipient(raw) : '';
+  for (const re of (result.merchant ? [] : MERCHANT_PATTERNS)) {
     const m = raw.match(re);
     if (m && m[1]) {
       const name = cleanMerchant(m[1]);
@@ -1309,7 +1326,7 @@ function renderSettings() {
       <button class="btn btn-primary" onclick="simulateShortcut()">Probar lectura</button>
     </div>
 
-    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.3 · lector de SMS y correos</div>
+    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.4 · lector de SMS y correos</div>
 
     <div class="section-title">Datos</div>
     <div class="card">
