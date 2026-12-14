@@ -6,33 +6,36 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mis Gastos">
-<meta name="theme-color" content="#0f172a">
+<meta name="theme-color" content="#0B0E13">
 <title>Mis Gastos</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {
-    --bg: #0f172a;
-    --surface: #1e293b;
-    --surface2: #273449;
-    --border: #334155;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --accent: #6366f1;
-    --accent2: #818cf8;
-    --success: #22c55e;
-    --warning: #f59e0b;
-    --danger: #ef4444;
-    --savings: #10b981;
-    --invest: #f59e0b;
-    --income: #06b6d4;
+    --bg: #0B0E13;
+    --surface: #131820;
+    --surface2: #1A2029;
+    --border: #232B36;
+    --text: #E8ECF2;
+    --muted: #8892A2;
+    --accent: #4C7DF0;
+    --accent2: #8CA9F5;
+    --success: #2FB383;
+    --warning: #D9A441;
+    --danger: #E5626E;
+    --savings: #2AA59A;
+    --invest: #C9A24A;
+    --income: #2FB383;
+    --expense: #E5626E;
     --radius: 16px;
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
     background: var(--bg);
     color: var(--text);
     min-height: 100dvh;
@@ -46,14 +49,16 @@
     position: sticky;
     top: 0;
     z-index: 100;
-    background: var(--bg);
+    background: rgba(11,14,19,.85);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
     padding: calc(var(--safe-top) + 12px) 20px 12px;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
-  .topbar h1 { font-size: 20px; font-weight: 700; }
+  .topbar h1 { font-size: 19px; font-weight: 700; letter-spacing: -.3px; }
   .topbar .month-nav { display: flex; align-items: center; gap: 8px; }
   .topbar .month-nav button {
     background: var(--surface);
@@ -65,7 +70,7 @@
     cursor: pointer;
     display: flex; align-items: center; justify-content: center;
   }
-  .topbar .month-label { font-size: 14px; font-weight: 600; color: var(--accent2); min-width: 100px; text-align: center; }
+  .topbar .month-label { font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: .3px; min-width: 100px; text-align: center; }
 
   /* BOTTOM NAV */
   .bottom-nav {
@@ -75,7 +80,9 @@
     transform: translateX(-50%);
     width: 100%;
     max-width: 480px;
-    background: var(--surface);
+    background: rgba(19,24,32,.9);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
     border-top: 1px solid var(--border);
     display: flex;
     padding: 8px 0 calc(8px + var(--safe-bottom));
@@ -124,24 +131,29 @@
     padding: 16px;
     border: none;
   }
-  .summary-card.ingresos  { background: linear-gradient(135deg, #0e7490, #06b6d4); }
-  .summary-card.gastos    { background: linear-gradient(135deg, #4f46e5, #7c3aed); }
-  .summary-card.ahorros   { background: linear-gradient(135deg, #059669, #10b981); }
-  .summary-card.inversion { background: linear-gradient(135deg, #b45309, #f59e0b); }
+  .summary-card { background: var(--surface); border: 1px solid var(--border); position: relative; overflow: hidden; }
+  .summary-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--tone, var(--accent)); }
+  .summary-card.ingresos  { --tone: var(--income); }
+  .summary-card.gastos    { --tone: var(--expense); }
+  .summary-card.ahorros   { --tone: var(--savings); }
+  .summary-card.inversion { --tone: var(--invest); }
+  .summary-card .s-label  { color: var(--tone, var(--muted)); opacity: 1 !important; }
+  .summary-card .s-meta   { color: var(--muted); opacity: 1 !important; }
   .summary-card.neto { background: var(--surface); border: 1px solid var(--border); }
+  .card.neto { background: linear-gradient(140deg, #16233F 0%, #121A2B 60%, #131820 100%); border-color: #26375A !important; }
   .summary-card .s-label { font-size: 11px; opacity: .8; margin-bottom: 4px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
-  .summary-card .s-amount { font-size: 20px; font-weight: 800; letter-spacing: -.5px; }
+  .summary-card .s-amount { font-size: 20px; font-weight: 700; letter-spacing: -.4px; color: var(--text); }
   .summary-card .s-meta { font-size: 11px; opacity: .7; margin-top: 4px; }
   .summary-card.neto .s-label { color: var(--muted); }
   .summary-card.neto .s-amount { color: var(--text); }
 
   .balance-bar-wrap { margin-bottom: 16px; }
   .balance-bar-labels { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
-  .balance-bar-track { height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; display: flex; }
-  .balance-bar-ingresos  { background: #06b6d4; border-radius: 5px 0 0 5px; transition: width .5s ease; }
-  .balance-bar-gastos    { background: #6366f1; transition: width .5s ease; }
-  .balance-bar-ahorros   { background: #10b981; transition: width .5s ease; }
-  .balance-bar-inversion { background: #f59e0b; border-radius: 0 5px 5px 0; transition: width .5s ease; }
+  .balance-bar-track { height: 8px; background: var(--surface2); border-radius: 5px; overflow: hidden; display: flex; }
+  .balance-bar-ingresos  { background: var(--income); border-radius: 5px 0 0 5px; transition: width .5s ease; }
+  .balance-bar-gastos    { background: var(--expense); transition: width .5s ease; }
+  .balance-bar-ahorros   { background: var(--savings); transition: width .5s ease; }
+  .balance-bar-inversion { background: var(--invest); border-radius: 0 5px 5px 0; transition: width .5s ease; }
 
   /* INSIGHT CARDS */
   .insight-row { display: flex; gap: 10px; margin-bottom: 16px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
@@ -160,7 +172,7 @@
 
   /* TOTAL CARD — keep for compat */
   .total-card {
-    background: linear-gradient(135deg, #4f46e5, #7c3aed);
+    background: linear-gradient(140deg, #16233F, #131820);
     border-radius: var(--radius);
     padding: 24px 20px;
     margin-bottom: 16px;
@@ -173,14 +185,14 @@
   /* TYPE TABS in add form */
   .type-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
   .type-tab {
-    flex: 1; padding: 10px; border-radius: 10px; border: 2px solid var(--border);
+    flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
     background: var(--surface2); color: var(--muted); font-size: 13px; font-weight: 600;
     cursor: pointer; text-align: center; transition: all .2s;
   }
-  .type-tab.active-ingreso   { border-color: #06b6d4; background: rgba(6,182,212,.15);   color: #06b6d4; }
-  .type-tab.active-gasto     { border-color: #6366f1; background: rgba(99,102,241,.15);  color: #818cf8; }
-  .type-tab.active-ahorro    { border-color: #10b981; background: rgba(16,185,129,.15);  color: #10b981; }
-  .type-tab.active-inversion { border-color: #f59e0b; background: rgba(245,158,11,.15);  color: #f59e0b; }
+  .type-tab.active-ingreso   { border-color: var(--income);  background: rgba(47,179,131,.12); color: var(--income); }
+  .type-tab.active-gasto     { border-color: var(--expense); background: rgba(229,98,110,.12); color: var(--expense); }
+  .type-tab.active-ahorro    { border-color: var(--savings); background: rgba(42,165,154,.12); color: var(--savings); }
+  .type-tab.active-inversion { border-color: var(--invest);  background: rgba(201,162,74,.12); color: var(--invest); }
 
   /* CATEGORIES GRID */
   .cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
@@ -226,7 +238,7 @@
   .tx-merchant { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tx-cat { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .tx-date { font-size: 11px; color: var(--muted); }
-  .tx-amount { font-size: 15px; font-weight: 700; color: var(--danger); flex-shrink: 0; }
+  .tx-amount { font-size: 15px; font-weight: 600; color: var(--text); flex-shrink: 0; }
 
   /* FORM */
   .form-group { margin-bottom: 16px; }
@@ -267,7 +279,7 @@
     transition: opacity .2s;
   }
   .btn:active { opacity: .8; }
-  .btn-primary { background: var(--accent); color: white; }
+  .btn-primary { background: var(--accent); color: white; box-shadow: 0 6px 18px rgba(76,125,240,.25); }
   .btn-danger { background: var(--danger); color: white; }
   .btn-outline {
     background: transparent;
@@ -280,8 +292,8 @@
   .cat-selector { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
   .cat-btn {
     background: var(--surface2);
-    border: 2px solid var(--border);
-    border-radius: 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
     padding: 10px 6px;
     color: var(--text);
     font-size: 11px;
@@ -294,13 +306,14 @@
     gap: 4px;
   }
   .cat-btn .cat-btn-icon { font-size: 20px; }
-  .cat-btn.selected { border-color: var(--accent); background: rgba(99,102,241,.15); }
+  .cat-btn.selected { border-color: var(--accent); background: rgba(76,125,240,.14); }
 
   /* MODAL */
   .modal-overlay {
     position: fixed; inset: 0;
-    background: rgba(0,0,0,.7);
-    backdrop-filter: blur(4px);
+    background: rgba(4,6,10,.72);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
     z-index: 200;
     display: none;
     align-items: flex-end;
@@ -309,7 +322,9 @@
   .modal-overlay.open { display: flex; }
   .modal {
     background: var(--surface);
-    border-radius: 20px 20px 0 0;
+    border: 1px solid var(--border);
+    border-bottom: none;
+    border-radius: 22px 22px 0 0;
     padding: 24px 20px calc(24px + var(--safe-bottom));
     width: 100%;
     max-width: 480px;
@@ -330,8 +345,10 @@
     top: calc(var(--safe-top) + 70px);
     left: 50%;
     transform: translateX(-50%) translateY(-20px);
-    background: var(--success);
-    color: white;
+    background: #1E2633;
+    border: 1px solid #2E3A4C;
+    color: var(--text);
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
     padding: 10px 20px;
     border-radius: 20px;
     font-size: 14px;
@@ -344,7 +361,7 @@
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
   /* SECTION TITLE */
-  .section-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 10px; }
+  .section-title { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; margin-bottom: 10px; }
 
   /* EMPTY STATE */
   .empty { text-align: center; padding: 40px 20px; color: var(--muted); }
@@ -367,7 +384,7 @@
   .bar-chart { display: flex; flex-direction: column; gap: 10px; }
   .bar-row { display: flex; align-items: center; gap: 10px; }
   .bar-row .bar-label { font-size: 12px; width: 80px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .bar-row .bar-track { flex: 1; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+  .bar-row .bar-track { flex: 1; height: 6px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
   .bar-row .bar-fill { height: 100%; border-radius: 4px; transition: width .5s ease; }
   .bar-row .bar-val { font-size: 12px; font-weight: 600; width: 70px; text-align: right; flex-shrink: 0; }
 
@@ -377,11 +394,11 @@
     border-radius: 20px;
     font-size: 11px;
     font-weight: 600;
-    background: rgba(99,102,241,.2);
+    background: rgba(76,125,240,.16);
     color: var(--accent2);
   }
 
-  select option { background: #1e293b; }
+  select option { background: #131820; }
 
   /* CONFIRM MODAL specific */
   .confirm-tx-info { background: var(--surface2); border-radius: 12px; padding: 14px; margin-bottom: 16px; }
@@ -500,20 +517,20 @@
 
 // type: 'gasto' | 'ahorro' | 'inversion'
 const CATEGORIES = [
-  { id: 'gastos_fijos',   name: 'Gastos Fijos',   icon: '🏠', color: '#6366f1', type: 'gasto' },
-  { id: 'mercado',        name: 'Mercado',        icon: '🛒', color: '#22c55e', type: 'gasto' },
-  { id: 'alimentos',      name: 'Alimentos',      icon: '🍽️', color: '#f59e0b', type: 'gasto' },
-  { id: 'transporte',     name: 'Transporte',     icon: '🚗', color: '#3b82f6', type: 'gasto' },
-  { id: 'salud',          name: 'Salud',          icon: '🏥', color: '#ec4899', type: 'gasto' },
-  { id: 'entretenimiento',name: 'Entretenim.',    icon: '🎬', color: '#8b5cf6', type: 'gasto' },
-  { id: 'ropa',           name: 'Ropa',           icon: '👕', color: '#06b6d4', type: 'gasto' },
-  { id: 'servicios',      name: 'Servicios',      icon: '💡', color: '#f97316', type: 'gasto' },
-  { id: 'educacion',      name: 'Educación',      icon: '📚', color: '#84cc16', type: 'gasto' },
-  { id: 'varios',         name: 'Varios',         icon: '📦', color: '#94a3b8', type: 'gasto' },
-  { id: 'ahorros',        name: 'Ahorros',        icon: '💰', color: '#10b981', type: 'ahorro' },
-  { id: 'inversion',      name: 'Inversión',      icon: '📈', color: '#f59e0b', type: 'inversion' },
-  { id: 'salario',        name: 'Salario',        icon: '💼', color: '#06b6d4', type: 'ingreso' },
-  { id: 'ingresos_extra', name: 'Ing. Extra',     icon: '⭐', color: '#22d3ee', type: 'ingreso' },
+  { id: 'gastos_fijos',   name: 'Gastos Fijos',   icon: '🏠', color: '#6F8EF2', type: 'gasto' },
+  { id: 'mercado',        name: 'Mercado',        icon: '🛒', color: '#3FAE86', type: 'gasto' },
+  { id: 'alimentos',      name: 'Alimentos',      icon: '🍽️', color: '#D9A24F', type: 'gasto' },
+  { id: 'transporte',     name: 'Transporte',     icon: '🚗', color: '#4F9BD9', type: 'gasto' },
+  { id: 'salud',          name: 'Salud',          icon: '🏥', color: '#D9728A', type: 'gasto' },
+  { id: 'entretenimiento',name: 'Entretenim.',    icon: '🎬', color: '#9888E0', type: 'gasto' },
+  { id: 'ropa',           name: 'Ropa',           icon: '👕', color: '#4FAFBD', type: 'gasto' },
+  { id: 'servicios',      name: 'Servicios',      icon: '💡', color: '#D98A5A', type: 'gasto' },
+  { id: 'educacion',      name: 'Educación',      icon: '📚', color: '#8DB35E', type: 'gasto' },
+  { id: 'varios',         name: 'Varios',         icon: '📦', color: '#8892A2', type: 'gasto' },
+  { id: 'ahorros',        name: 'Ahorros',        icon: '💰', color: '#2AA59A', type: 'ahorro' },
+  { id: 'inversion',      name: 'Inversión',      icon: '📈', color: '#C9A24A', type: 'inversion' },
+  { id: 'salario',        name: 'Salario',        icon: '💼', color: '#2FB383', type: 'ingreso' },
+  { id: 'ingresos_extra', name: 'Ing. Extra',     icon: '⭐', color: '#5CC9A8', type: 'ingreso' },
 ];
 
 // Helper: which type is a category?
@@ -885,12 +902,12 @@ function renderDashboard() {
     </div>
 
     <!-- BALANCE NETO -->
-    <div class="card neto" style="padding:16px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;border-color:${neto>=0?'#10b981':'#ef4444'}">
+    <div class="card neto" style="padding:16px 18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;border-color:${neto>=0?'#26375A':'rgba(229,98,110,.5)'}">
       <div>
         <div style="font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px">${neto >= 0 ? '✅' : '⚠️'} Disponible en el bolsillo</div>
         <div style="font-size:11px;color:var(--muted);margin-top:3px">Ingresos − Gastos − Ahorros − Inversión</div>
       </div>
-      <div style="font-size:26px;font-weight:800;color:${neto >= 0 ? 'var(--savings)' : 'var(--danger)'}">
+      <div style="font-size:26px;font-weight:700;letter-spacing:-.5px;color:${neto >= 0 ? 'var(--text)' : 'var(--danger)'}">
         ${neto >= 0 ? '+' : ''}${fmt(neto)}
       </div>
     </div>
@@ -963,7 +980,7 @@ function renderDashboard() {
     <div class="section-title">Ahorros e inversión</div>
     <div class="card" style="padding:16px;margin-bottom:16px">
       <div class="bar-chart">
-        ${[{id:'ahorros',name:'Ahorros',icon:'💰',color:'#10b981'},{id:'inversion',name:'Inversión',icon:'📈',color:'#f59e0b'}]
+        ${[{id:'ahorros',name:'Ahorros',icon:'💰',color:'#2AA59A'},{id:'inversion',name:'Inversión',icon:'📈',color:'#C9A24A'}]
           .filter(c => totals[c.id] > 0).map(c => `
           <div class="bar-row">
             <div class="bar-label">${c.icon} ${c.name}</div>
@@ -1001,7 +1018,7 @@ function txHTML(t) {
         <div class="tx-cat">${cat.name} · <span class="tx-date">${dateStr}</span></div>
       </div>
       <div class="tx-amount" style="color:${
-        catType(t.category)==='gasto' ? 'var(--danger)' :
+        catType(t.category)==='gasto' ? 'var(--text)' :
         catType(t.category)==='ahorro' ? 'var(--savings)' :
         catType(t.category)==='ingreso' ? 'var(--income)' :
         'var(--invest)'}">
@@ -1326,7 +1343,7 @@ function renderSettings() {
       <button class="btn btn-primary" onclick="simulateShortcut()">Probar lectura</button>
     </div>
 
-    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.4 · lector de SMS y correos</div>
+    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.5 · lector de SMS y correos</div>
 
     <div class="section-title">Datos</div>
     <div class="card">
