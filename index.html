@@ -388,6 +388,25 @@
   .bar-row .bar-fill { height: 100%; border-radius: 4px; transition: width .5s ease; }
   .bar-row .bar-val { font-size: 12px; font-weight: 600; width: 70px; text-align: right; flex-shrink: 0; }
 
+  /* FILTRO POR CATEGORÍA */
+  .chip-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 20px 6px; margin: 0 -20px 14px; scrollbar-width: none; }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip {
+    flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 500; cursor: pointer;
+    white-space: nowrap; transition: all .15s;
+  }
+  .chip .chip-count { font-size: 11px; color: var(--muted); background: var(--surface2); border-radius: 999px; padding: 1px 7px; }
+  .chip.active { background: rgba(76,125,240,.14); border-color: var(--accent); color: var(--text); }
+  .chip.active .chip-count { background: rgba(76,125,240,.25); color: var(--text); }
+  .filter-summary { display: flex; justify-content: space-between; align-items: center; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+  .filter-summary .fs-title { font-size: 14px; font-weight: 600; }
+  .filter-summary .fs-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .filter-summary .fs-amount { font-size: 18px; font-weight: 700; }
+  .bar-row.clickable { cursor: pointer; border-radius: 8px; }
+  .bar-row.clickable:active { background: var(--surface2); }
+
   .pill {
     display: inline-block;
     padding: 2px 10px;
@@ -972,12 +991,12 @@ function renderDashboard() {
     </div>
 
     <!-- DESGLOSE POR CATEGORÍA -->
-    <div class="section-title">Gastos por categoría</div>
+    <div class="section-title" style="display:flex;justify-content:space-between">Gastos por categoría <span style="text-transform:none;letter-spacing:0;font-weight:500">Toca para ver detalle</span></div>
     <div class="card" style="padding:16px;margin-bottom:16px">
       <div class="bar-chart">
         ${CATEGORIES.filter(c => c.type === 'gasto' && totals[c.id] > 0)
           .sort((a,b) => totals[b.id]-totals[a.id]).map(c => `
-          <div class="bar-row">
+          <div class="bar-row clickable" onclick="openCategoryList('${c.id}')">
             <div class="bar-label">${c.icon} ${c.name}</div>
             <div class="bar-track"><div class="bar-fill" style="width:${(totals[c.id]/maxCatVal*100).toFixed(1)}%;background:${c.color}"></div></div>
             <div class="bar-val">${fmt(totals[c.id])}</div>
@@ -993,7 +1012,7 @@ function renderDashboard() {
       <div class="bar-chart">
         ${[{id:'ahorros',name:'Ahorros',icon:'💰',color:'#2AA59A'},{id:'inversion',name:'Inversión',icon:'📈',color:'#C9A24A'}]
           .filter(c => totals[c.id] > 0).map(c => `
-          <div class="bar-row">
+          <div class="bar-row clickable" onclick="openCategoryList('${c.id}')">
             <div class="bar-label">${c.icon} ${c.name}</div>
             <div class="bar-track"><div class="bar-fill" style="width:${(totals[c.id]/maxCatVal*100).toFixed(1)}%;background:${c.color}"></div></div>
             <div class="bar-val">${fmt(totals[c.id])}</div>
@@ -1008,7 +1027,7 @@ function renderDashboard() {
       <div class="card" style="padding:0 16px">
         ${recentTxs.map(t => txHTML(t)).join('')}
       </div>
-      ${txs.length > 5 ? `<button class="btn btn-outline" onclick="showPage('list')" style="margin-top:8px">Ver todas (${txs.length})</button>` : ''}
+      ${txs.length > 5 ? `<button class="btn btn-outline" onclick="listFilter='all';showPage('list')" style="margin-top:8px">Ver todas (${txs.length})</button>` : ''}
     ` : `<div class="empty"><div class="empty-icon">📭</div><p>Sin transacciones.<br>Agrega tu primer gasto.</p></div>`}
   `;
 
@@ -1182,9 +1201,32 @@ function saveAdd() {
 
 // ─── LIST PAGE ────────────────────────────────────────────────────────────────
 
+// Filtro de la lista: 'all', un grupo ('g:gasto', 'g:ingreso', 'g:ahorroinv') o el id de una categoría
+let listFilter = 'all';
+const FILTER_GROUPS = [
+  { id: 'g:gasto',     name: 'Todos los gastos', icon: '💸', test: c => catType(c) === 'gasto' },
+  { id: 'g:ingreso',   name: 'Ingresos',         icon: '🟢', test: c => catType(c) === 'ingreso' },
+  { id: 'g:ahorroinv', name: 'Ahorro e inversión', icon: '💰', test: c => ['ahorro','inversion'].includes(catType(c)) },
+];
+function matchesFilter(t, f = listFilter) {
+  if (f === 'all') return true;
+  const g = FILTER_GROUPS.find(x => x.id === f);
+  return g ? g.test(t.category) : t.category === f;
+}
+function setListFilter(f) {
+  listFilter = f;
+  renderList();
+}
+function openCategoryList(catId) {
+  listFilter = catId;
+  showPage('list');
+  window.scrollTo(0, 0);
+}
+
 function renderList() {
-  const txs = txForMonth();
-  const totals = catTotals(txs);
+  const allTxs = txForMonth();
+  const txs = allTxs.filter(t => matchesFilter(t));
+  const totals = catTotals(allTxs);
 
   const entrada = (totals['salario'] || 0) + (totals['ingresos_extra'] || 0);
   const salida  = CATEGORIES.filter(c => c.type === 'gasto').reduce((s,c) => s + totals[c.id], 0)
@@ -1212,21 +1254,57 @@ function renderList() {
       </div>
     </div>
 
+    <!-- FILTRO POR CATEGORÍA -->
+    <div class="section-title">Filtrar por categoría</div>
+    <div class="chip-row">
+      <button class="chip ${listFilter==='all'?'active':''}" onclick="setListFilter('all')">Todas <span class="chip-count">${allTxs.length}</span></button>
+      ${FILTER_GROUPS.map(g => {
+        const n = allTxs.filter(t => g.test(t.category)).length;
+        return n || listFilter===g.id ? `<button class="chip ${listFilter===g.id?'active':''}" onclick="setListFilter('${g.id}')">${g.icon} ${g.name} <span class="chip-count">${n}</span></button>` : '';
+      }).join('')}
+      ${CATEGORIES.map(c => {
+        const n = allTxs.filter(t => t.category === c.id).length;
+        return n || listFilter===c.id ? `<button class="chip ${listFilter===c.id?'active':''}" onclick="setListFilter('${c.id}')">${c.icon} ${c.name} <span class="chip-count">${n}</span></button>` : '';
+      }).join('')}
+    </div>
+
+    ${listFilter !== 'all' ? (() => {
+      const g = FILTER_GROUPS.find(x => x.id === listFilter);
+      const c = g ? null : getCat(listFilter);
+      const sum = txs.reduce((s, t) => s + t.amount, 0);
+      const totalGastos = allTxs.filter(t => catType(t.category) === 'gasto').reduce((s, t) => s + t.amount, 0);
+      const pct = !g && catType(listFilter) === 'gasto' && totalGastos ? ` · ${(sum / totalGastos * 100).toFixed(0)}% de tus gastos` : '';
+      return `<div class="filter-summary" style="${c ? `box-shadow: inset 3px 0 0 ${c.color}` : ''}">
+        <div>
+          <div class="fs-title">${g ? g.icon + ' ' + g.name : c.icon + ' ' + c.name}</div>
+          <div class="fs-sub">${txs.length} movimiento${txs.length === 1 ? '' : 's'}${pct}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="fs-amount">${fmt(sum)}</div>
+          <button class="chip" style="padding:5px 10px" onclick="setListFilter('all')" aria-label="Quitar filtro">✕</button>
+        </div>
+      </div>`;
+    })() : ''}
+
     <!-- TRANSACCIONES -->
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <span class="section-title" style="margin-bottom:0">${txs.length} transacciones</span>
+      <span class="section-title" style="margin-bottom:0">${txs.length} ${txs.length === 1 ? 'transacción' : 'transacciones'}</span>
       <button class="btn btn-outline" style="width:auto;padding:6px 14px;font-size:12px" onclick="exportCSV()">📥 CSV</button>
     </div>
     ${txs.length ? `
       <div class="card" style="padding:0 16px">
         ${txs.map(t => txHTML(t)).join('')}
       </div>
-    ` : `<div class="empty"><div class="empty-icon">📭</div><p>Sin transacciones este mes.</p></div>`}
+    ` : `<div class="empty"><div class="empty-icon">📭</div><p>${listFilter === 'all' ? 'Sin transacciones este mes.' : 'Sin movimientos de esta categoría este mes.'}</p></div>`}
   `;
 
   document.querySelectorAll('.tx-item').forEach(el => {
     el.addEventListener('click', () => openEdit(el.dataset.id));
   });
+  // Muestra el filtro activo dentro de la fila de categorías
+  const row = document.querySelector('#page-list .chip-row');
+  const active = row && row.querySelector('.chip.active');
+  if (row && active) row.scrollLeft = active.offsetLeft - (row.clientWidth - active.offsetWidth) / 2;
 }
 
 // ─── EDIT MODAL ───────────────────────────────────────────────────────────────
@@ -1354,7 +1432,7 @@ function renderSettings() {
       <button class="btn btn-primary" onclick="simulateShortcut()">Probar lectura</button>
     </div>
 
-    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.6 · lector de SMS y correos</div>
+    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.7 · lector de SMS y correos</div>
 
     <div class="section-title">Datos</div>
     <div class="card">
@@ -1406,7 +1484,7 @@ function clearAll() {
 // ─── EXPORT ──────────────────────────────────────────────────────────────────
 
 function exportCSV(all = false) {
-  const txs = all ? loadTx() : txForMonth();
+  const txs = all ? loadTx() : txForMonth().filter(t => currentPage !== 'list' || matchesFilter(t));
   const rows = [['Fecha','Comercio','Categoría','Valor','Nota']];
   txs.forEach(t => {
     const cat = getCat(t.category);
