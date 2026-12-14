@@ -1246,15 +1246,25 @@ function renderSettings() {
   document.getElementById('page-settings').innerHTML = `
     <div class="section-title">Atajo de iOS</div>
     <div class="card">
-      <p style="font-size:13px;color:var(--muted);margin-bottom:12px">El Atajo debe abrir esta URL y pegar al final el texto del SMS o correo (codificado con la acción <b>Codificar URL</b>). La app saca el valor, el comercio y la fecha.</p>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:12px">La app lee el valor, el comercio y la fecha de los SMS o correos de cualquier banco. El atajo solo tiene que abrir esta URL con el texto del mensaje al final.</p>
       <div style="background:var(--surface2);border-radius:10px;padding:12px;font-size:12px;word-break:break-all;color:var(--accent2);font-family:monospace">${base}?add=1&amp;text=</div>
       <button class="btn btn-outline" style="margin-top:10px" onclick="copyURL('${base}?add=1&text=')">Copiar URL</button>
-      <ol style="font-size:12px;color:var(--muted);margin:12px 0 0 18px;line-height:1.6">
-        <li>Atajos → Automatización → <b>Mensaje</b> (o <b>Correo</b>) que contenga “Compraste”, “Pagaste” o “Compra”. Marca <b>Ejecutar inmediatamente</b>.</li>
-        <li>Acción <b>Codificar URL</b> con el <b>Contenido del mensaje</b>.</li>
-        <li>Acción <b>Texto</b>: pega la URL copiada y al final la variable <b>Texto codificado</b>.</li>
-        <li>Acción <b>Abrir URL</b> con ese texto.</li>
-      </ol>
+      <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6">
+        <b>1. Un atajo “Registrar gasto”</b> (en Atajos → Mis atajos):
+        <ol style="margin:4px 0 8px 18px">
+          <li><b>Si</b> la Entrada del atajo <b>contiene</b> “$”:</li>
+          <li>&nbsp;&nbsp;<b>Codificar URL</b> la Entrada del atajo.</li>
+          <li>&nbsp;&nbsp;<b>Texto</b>: la URL copiada + la variable <b>Texto codificado</b>.</li>
+          <li>&nbsp;&nbsp;<b>Abrir URL</b> con ese texto.</li>
+        </ol>
+        <b>2. Una automatización por banco</b> (Atajos → Automatización):
+        <ol style="margin:4px 0 0 18px">
+          <li><b>Mensaje</b> que contiene el nombre del banco (Bancolombia, Davivienda, Nequi…) o <b>Correo</b> de su remitente.</li>
+          <li>Marca <b>Ejecutar inmediatamente</b>.</li>
+          <li>Acción <b>Ejecutar atajo</b> → “Registrar gasto”, con el <b>Mensaje</b> (o el contenido del correo) como entrada.</li>
+        </ol>
+        Para sumar otro banco, duplica una automatización y cambia el nombre.
+      </div>
     </div>
 
     <div class="card" style="margin-top:10px">
