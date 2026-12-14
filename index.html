@@ -1432,7 +1432,7 @@ function renderSettings() {
       <button class="btn btn-primary" onclick="simulateShortcut()">Probar lectura</button>
     </div>
 
-    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.7 · lector de SMS y correos</div>
+    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">${lastUpdateLabel()}</div>
 
     <div class="section-title">Datos</div>
     <div class="card">
@@ -1459,6 +1459,15 @@ function renderSettings() {
       </div>
     </div>
   `;
+}
+
+// Fecha de la última actualización publicada (la envía GitHub Pages con la página)
+function lastUpdateLabel() {
+  const d = new Date(document.lastModified);
+  // Si el servidor no envía la fecha, el navegador usa "ahora": en ese caso no se muestra
+  if (isNaN(d) || Math.abs(Date.now() - d.getTime()) < 5000) return 'App al día';
+  const txt = d.toLocaleString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return 'Última actualización: ' + txt;
 }
 
 function copyURL(url) {
