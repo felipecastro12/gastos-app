@@ -611,6 +611,8 @@ const MERCHANT_PATTERNS = [
   /(?:compra|pago|transacci[oó]n|cargo)\s+(?:aprobad[ao]\s+|realizad[ao]\s+|exitos[ao]\s+)?(?:en|a)\s+(.+?)\s+por\s+(?:valor\s+de\s+)?(?:\$|cop|\d)/i,
   // "...en EXITO COLINA por $45.900"
   /\ben\s+([A-Z0-9][A-Z0-9 &'.\-*]{2,}?)\s+por\s+(?:valor\s+de\s+)?(?:\$|cop|\d)/i,
+  // "Transferiste $59,576.21 por Boton Bancolombia a Wompi SAS desde producto *4674"
+  /(?:transferiste|pagaste|enviaste)\s+(?:\$|cop)?\s?\d[\d.,]*\s+(?:por\s+.+?\s+)?a\s+(.+)/i,
   // "Pagaste a CLARO COLOMBIA $45.900"
   /(?:pagaste|transferiste|enviaste|pago)\s+a\s+(.+?)\s+(?:\$|cop|por|\d)/i,
   // "Comercio: EXITO COLINA"  (correos con formato tabla)
@@ -1304,6 +1306,8 @@ function renderSettings() {
       </div>
       <button class="btn btn-primary" onclick="simulateShortcut()">Probar lectura</button>
     </div>
+
+    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.1 · lector de SMS y correos</div>
 
     <div class="section-title">Datos</div>
     <div class="card">
