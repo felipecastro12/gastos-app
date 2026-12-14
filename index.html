@@ -1224,7 +1224,7 @@ function openConfirmModal(tx) {
   pendingTx = tx;
   selectedCatConfirm = tx.category || (tx.merchant ? suggestCategory(tx.merchant) : 'varios');
   const rawBox = document.getElementById('confirmRaw');
-  rawBox.textContent = tx.raw ? '📩 ' + tx.raw : '';
+  rawBox.textContent = tx.raw ? (tx.raw.startsWith('⚠️') ? tx.raw : '📩 ' + tx.raw) : '';
   rawBox.style.display = tx.raw ? 'block' : 'none';
   onConfirmMerchantInput(tx.merchant || '');
   document.getElementById('confirmMerchantInput').value = tx.merchant || '';
@@ -1275,6 +1275,7 @@ function renderSettings() {
           <li>&nbsp;&nbsp;<b>Texto</b>: la URL copiada + la variable <b>Texto codificado</b>.</li>
           <li>&nbsp;&nbsp;<b>Abrir URL</b> con ese texto.</li>
         </ol>
+        Para probarlo a mano: en los detalles del atajo, en <b>Si no hay entrada</b>, elige <b>Obtener portapapeles</b>. Copia un SMS del banco y ejecuta el atajo.<br><br>
         <b>2. Una automatización por banco</b> (Atajos → Automatización):
         <ol style="margin:4px 0 0 18px">
           <li><b>Mensaje</b> que contiene el nombre del banco (Bancolombia, Davivienda, Nequi…) o <b>Correo</b> de su remitente.</li>
@@ -1307,7 +1308,7 @@ function renderSettings() {
       <button class="btn btn-primary" onclick="simulateShortcut()">Probar lectura</button>
     </div>
 
-    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.1 · lector de SMS y correos</div>
+    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.2 · lector de SMS y correos</div>
 
     <div class="section-title">Datos</div>
     <div class="card">
@@ -1393,11 +1394,21 @@ function showToast(msg) {
 // ─── URL PARAMS (from Shortcut) ───────────────────────────────────────────────
 
 function checkURLParams() {
+  const href = window.location.href;
   const p = new URLSearchParams(window.location.search);
-  if (!p.get('add')) return;
+  const hasText = /[?&](text|msg)=/.test(href);
+  if (!p.get('add') && !hasText) return;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
   // El Atajo envía el texto completo del SMS / correo en "text" (o "msg")
-  const text = p.get('text') || p.get('msg') || '';
+  let text = p.get('text') || p.get('msg') || '';
+  // Si el atajo no codificó el texto, un "&" o "#" lo corta: tomamos todo lo que va después de text=
+  const m = href.match(/[?&](?:text|msg)=([\s\S]*)$/);
+  if (m) {
+    let full = m[1];
+    try { full = decodeURIComponent(full.replace(/\+/g, '%20')); } catch { full = full.replace(/%20/g, ' '); }
+    if (full.length > text.length) text = full;
+  }
+  text = text.trim();
   const parsed = parseBankMessage(text, today);
   const merchant = (p.get('merchant') || '').toUpperCase().trim() || parsed.merchant;
   const amount = p.get('amount') ? parseAmountCO(p.get('amount')) : parsed.amount;
@@ -1405,7 +1416,7 @@ function checkURLParams() {
   const note = p.get('note') || '';
   // Evita guardar dos veces si Safari recarga la misma URL
   window.history.replaceState({}, '', window.location.pathname);
-  handleIncoming({ merchant, amount, date, note, raw: text, isIncome: parsed.isIncome });
+  handleIncoming({ merchant, amount, date, note, raw: text, isIncome: parsed.isIncome, receivedURL: href });
 }
 
 function incomingCategory(tx) {
@@ -1427,7 +1438,13 @@ function handleIncoming(tx) {
     return;
   }
   // Muestra la confirmación aunque falte algo, para corregirlo
-  setTimeout(() => openConfirmModal({ merchant: tx.merchant, amount: tx.amount, date: tx.date, note: tx.note, raw: tx.raw, category }), 600);
+  // Si no llegó texto, lo mostramos para saber qué envió el atajo
+  const raw = tx.raw || (tx.amount ? '' : '⚠️ El atajo no envió el texto del mensaje. La app recibió: ' + decodeURIComponentSafe(tx.receivedURL || ''));
+  setTimeout(() => openConfirmModal({ merchant: tx.merchant, amount: tx.amount, date: tx.date, note: tx.note, raw, category }), 600);
+}
+
+function decodeURIComponentSafe(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
 }
 
 // ─── INIT ─────────────────────────────────────────────────────────────────────
