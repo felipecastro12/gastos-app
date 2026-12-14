@@ -465,6 +465,7 @@
       <div class="confirm-amount" id="confirmAmount" style="flex:1">—</div>
       <div class="confirm-date" id="confirmDate" style="font-size:12px;color:var(--muted)">—</div>
     </div>
+    <div id="confirmRaw" style="display:none;font-size:11px;color:var(--muted);background:var(--surface2);border-radius:10px;padding:8px 10px;margin:6px 0 10px;max-height:64px;overflow:auto;white-space:pre-wrap"></div>
     <div class="form-group" style="margin-top:4px">
       <label>Valor del pago</label>
       <input type="number" id="confirmAmountInput" placeholder="Ej: 150000" inputmode="decimal"
@@ -534,14 +535,155 @@ const CAT_KEYWORDS = {
   ingresos_extra: ['FREELANCE','HONORARIOS','COMISION','COMISIÓN','BONO','ARRIENDO RECIBIDO','VENTA','TRANSFERENCIA RECIBIDA'],
 };
 
+// Categorías que tú has elegido para cada comercio (la app aprende de tus correcciones)
+function merchantKey(m) {
+  return String(m || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function loadLearned() {
+  try { return JSON.parse(localStorage.getItem('gastos_learned') || '{}'); } catch { return {}; }
+}
+function learnCategory(merchant, cat) {
+  const k = merchantKey(merchant);
+  if (!k || !cat) return;
+  const map = loadLearned();
+  map[k] = cat;
+  // También aprende la primera palabra ("EXITO COLINA" → "EXITO")
+  const first = k.split(' ')[0];
+  if (first.length >= 4 && !map[first]) map[first] = cat;
+  localStorage.setItem('gastos_learned', JSON.stringify(map));
+}
+
 function suggestCategory(merchant) {
   if (!merchant) return 'varios';
-  const m = merchant.toUpperCase();
+  const key = merchantKey(merchant);
+  const learned = loadLearned();
+  if (learned[key]) return learned[key];
+  const first = key.split(' ')[0];
+  if (learned[first]) return learned[first];
   for (const [cat, keywords] of Object.entries(CAT_KEYWORDS)) {
-    if (keywords.some(k => m.includes(k))) return cat;
+    // Palabra completa: evita que "ARA" coincida con "PARA" o "MIO" con "PREMIO"
+    if (keywords.some(k => new RegExp('(^|[^A-Z0-9])' + merchantKey(k) + '([^A-Z0-9]|$)').test(key))) return cat;
   }
   return 'varios';
 }
+
+// ─── PARSER DE NOTIFICACIONES BANCARIAS ──────────────────────────────────────
+// Lee el texto de un SMS / correo de confirmación de pago y extrae
+// valor, comercio, fecha y tipo (gasto / ingreso).
+
+// "$45.900,00" · "$45,900.00" · "45.900" · "COP 1.250.000" · "$1,000,000" → número
+function parseAmountCO(raw) {
+  if (raw == null) return 0;
+  let s = String(raw).replace(/[^\d.,]/g, '');
+  if (!s) return 0;
+  const lastDot = s.lastIndexOf('.'), lastComma = s.lastIndexOf(',');
+  const sepIdx = Math.max(lastDot, lastComma);
+  if (sepIdx >= 0) {
+    const decimals = s.length - sepIdx - 1;
+    const sep = s[sepIdx];
+    const otherSep = sep === '.' ? ',' : '.';
+    const sepCount = s.split(sep).length - 1;
+    // Es separador decimal si tiene 1-2 dígitos después y aparece una sola vez
+    // (o si el otro separador también está presente antes)
+    const isDecimal = (decimals === 1 || decimals === 2) && (sepCount === 1);
+    if (isDecimal) {
+      const intPart = s.slice(0, sepIdx).replace(/[.,]/g, '');
+      return parseFloat(intPart + '.' + s.slice(sepIdx + 1)) || 0;
+    }
+    void otherSep;
+  }
+  return parseFloat(s.replace(/[.,]/g, '')) || 0;
+}
+
+const MONEY_RE = /(?:\$|COP\s?\$?|USD\s?\$?)\s?([\d]{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i;
+
+// Palabras que indican que es un ingreso y no un gasto
+const INCOME_RE = /\b(recibiste|te\s+(?:consignaron|enviaron|transfirieron|abonaron|llego|llegó)|abono\s+(?:de|a\s+tu)|consignaci[oó]n\s+(?:recibida|a\s+tu)|pago\s+de\s+n[oó]mina|n[oó]mina|abonamos|ingres[oó]\s+a\s+tu)\b/i;
+
+// Texto que corta el nombre del comercio
+const MERCHANT_STOP = /\n|\s+(?:con\s+(?:tu|su|la|el)\b|en\s+(?:tu|su)\b|valor\b|desde\s|el\s+\d|a\s+las\s|por\s+(?:valor\s+de\s+)?(?:\$|cop)|por\s+\$|fecha\b|hora\b|t\.?\s?(?:deb|cred)|tarj|tc\b|td\b|cuenta\b|cta\b|\*\d|\d{2}\/\d{2}|\d{2}:\d{2}|ref\b|referencia\b|si\s+no\s|inf\b|info\b|en\s+cuotas|aprobad)|[.,;:|\n]\s|\s*$/i;
+
+const MERCHANT_PATTERNS = [
+  // "Compraste $45.900 en EXITO COLINA con tu T.Deb"  (Bancolombia / Nequi)
+  /(?:compraste|pagaste|compra(?:\s+aprobada)?|pago|transacci[oó]n|retiraste|retiro)\s+(?:por\s+)?(?:\$|cop)\s?[\d.,]+\s+(?:en|a|de)\s+(.+)/i,
+  // "Compra por $45.900 en EXITO"  /  "Compra aprobada en EXITO por $45.900"
+  /(?:compra|pago|transacci[oó]n|cargo)\s+(?:aprobad[ao]\s+|realizad[ao]\s+|exitos[ao]\s+)?(?:en|a)\s+(.+?)\s+por\s+(?:valor\s+de\s+)?(?:\$|cop)/i,
+  // "...en EXITO COLINA por $45.900"
+  /\ben\s+([A-Z0-9][A-Z0-9 &'.\-*]{2,}?)\s+por\s+(?:valor\s+de\s+)?(?:\$|cop)/i,
+  // "Pagaste a CLARO COLOMBIA $45.900"
+  /(?:pagaste|transferiste|enviaste|pago)\s+a\s+(.+?)\s+(?:\$|cop|por)/i,
+  // "Comercio: EXITO COLINA"  (correos con formato tabla)
+  /(?:comercio|establecimiento|descripci[oó]n|destino|beneficiario|convenio)\s*[:\-]\s*(.+)/i,
+  // "Recibiste $1.000.000 de EMPRESA SAS"
+  /(?:recibiste|te\s+(?:consignaron|enviaron|transfirieron))\s+(?:\$|cop)\s?[\d.,]+\s+(?:de|desde)\s+(.+)/i,
+  // "Recibiste $3.500.000 por pago de nómina de EMPRESA SAS"
+  /(?:recibiste|te\s+(?:consignaron|enviaron|transfirieron))\s+(?:\$|cop)\s?[\d.,]+.*\bde\s+([A-Z].+)/i,
+  // Genérico: "$45.900 en EXITO"
+  /(?:\$|cop)\s?[\d.,]+\s+(?:en|a)\s+(.+)/i,
+];
+
+function cleanMerchant(m) {
+  if (!m) return '';
+  const cut = m.search(MERCHANT_STOP);
+  let s = (cut > 0 ? m.slice(0, cut) : m);
+  // "UBER *TRIP", "RAPPI COLOMBIA*DL" → lo que va antes del * es el comercio
+  const star = s.indexOf('*');
+  if (star >= 3) s = s.slice(0, star);
+  s = s.replace(/\*+\d*/g, ' ')                 // *1234
+       .replace(/\b(S\.?A\.?S?|LTDA|S\.A)\b\.?/gi, '')  // razón social
+       .replace(/\b(TIENDA|COMPRA|PAGO)\s+(EN\s+)?$/i, '')
+       .replace(/\s{2,}/g, ' ')
+       .replace(/^[\s\-:]+|[\s\-:.,]+$/g, '')
+       .trim();
+  if (/^(tu|su|la|el)\b/i.test(s) || s.length < 2) return '';
+  return s.toUpperCase().slice(0, 40);
+}
+
+// 13/12/2026 · 13/12/26 · 2026-12-13 · 13 dic 2026
+const MONTHS_ES = { ene:1, feb:2, mar:3, abr:4, may:5, jun:6, jul:7, ago:8, sep:9, set:9, oct:10, nov:11, dic:12 };
+function parseDateCO(text, todayISO) {
+  let y, mo, d, m;
+  if ((m = text.match(/\b(20\d{2})[-\/](\d{1,2})[-\/](\d{1,2})\b/))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if ((m = text.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})\b/))) { d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; }
+  else if ((m = text.match(/\b(\d{1,2})\s+(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)[a-z]*\.?(?:\s+(?:de\s+)?(\d{4}))?/i))) {
+    d = +m[1]; mo = MONTHS_ES[m[2].toLowerCase()]; y = m[3] ? +m[3] : +todayISO.slice(0, 4);
+  }
+  else if ((m = text.match(/\b(\d{1,2})\/(\d{1,2})\b(?!\/)/))) { d = +m[1]; mo = +m[2]; y = +todayISO.slice(0, 4); }
+  if (!d || !mo || mo > 12 || d > 31) return todayISO;
+  const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  // Fecha en el futuro (p. ej. 12/01 leído al revés) → usar hoy
+  return iso > todayISO ? todayISO : iso;
+}
+
+function parseBankMessage(text, todayISO) {
+  const raw = String(text || '').replace(/\r/g, '').replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').trim();
+  const result = { amount: 0, merchant: '', date: todayISO, isIncome: false, raw };
+  if (!raw) return result;
+
+  const money = raw.match(MONEY_RE);
+  if (money) result.amount = parseAmountCO(money[1]);
+
+  result.isIncome = INCOME_RE.test(raw);
+
+  for (const re of MERCHANT_PATTERNS) {
+    const m = raw.match(re);
+    if (m && m[1]) {
+      const name = cleanMerchant(m[1]);
+      if (name && !/^\$?[\d.,]+$/.test(name) && !/^(AHORROS|CORRIENTE|NEQUI|DAVIPLATA)$/.test(name)) { result.merchant = name; break; }
+    }
+  }
+
+  // Transferencias sin comercio claro
+  if (!result.merchant && /transferiste|transferencia/i.test(raw)) result.merchant = 'TRANSFERENCIA';
+  if (!result.merchant && /retir(o|aste)/i.test(raw)) result.merchant = 'RETIRO CAJERO';
+  if (!result.merchant && result.isIncome) result.merchant = /n[oó]mina|salario/i.test(raw) ? 'NÓMINA' : 'INGRESO';
+
+  result.date = parseDateCO(raw, todayISO);
+  return result;
+}
+
+
 
 function getCat(id) { return CATEGORIES.find(c => c.id === id) || CATEGORIES[CATEGORIES.length - 1]; }
 
@@ -923,7 +1065,7 @@ function onConfirmMerchantInput(val) {
   confirmSuggestionCat = cat;
   const badge = document.getElementById('confirmSuggestion');
   const catObj = getCat(cat);
-  if (val.trim().length > 2 && cat !== 'varios') {
+  if (val.trim().length > 2 && cat !== 'varios' && cat !== selectedCatConfirm) {
     badge.textContent = `✨ Sugerido: ${catObj.icon} ${catObj.name}`;
     badge.style.display = 'inline-block';
   } else {
@@ -1063,7 +1205,11 @@ function deleteTransaction() {
 
 function openConfirmModal(tx) {
   pendingTx = tx;
-  selectedCatConfirm = tx.merchant ? suggestCategory(tx.merchant) : 'varios';
+  selectedCatConfirm = tx.category || (tx.merchant ? suggestCategory(tx.merchant) : 'varios');
+  const rawBox = document.getElementById('confirmRaw');
+  rawBox.textContent = tx.raw ? '📩 ' + tx.raw : '';
+  rawBox.style.display = tx.raw ? 'block' : 'none';
+  onConfirmMerchantInput(tx.merchant || '');
   document.getElementById('confirmMerchantInput').value = tx.merchant || '';
   document.getElementById('confirmAmountInput').value = tx.amount || '';
   document.getElementById('confirmAmount').textContent = tx.amount ? fmt(tx.amount) : '—';
@@ -1084,6 +1230,8 @@ function confirmTransaction() {
   pendingTx.amount    = amount;
   pendingTx.category  = selectedCatConfirm;
   pendingTx.note      = document.getElementById('confirmNote').value || '';
+  delete pendingTx.raw;
+  learnCategory(concept, selectedCatConfirm);
   addTx(pendingTx);
   closeModal('confirmModal');
   showToast('Guardado ✓');
@@ -1098,22 +1246,37 @@ function renderSettings() {
   document.getElementById('page-settings').innerHTML = `
     <div class="section-title">Atajo de iOS</div>
     <div class="card">
-      <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Copia esta URL base para configurar tu Atajo de iOS. El Atajo añade los parámetros automáticamente.</p>
-      <div style="background:var(--surface2);border-radius:10px;padding:12px;font-size:12px;word-break:break-all;color:var(--accent2);font-family:monospace">${base}</div>
-      <button class="btn btn-outline" style="margin-top:10px" onclick="copyURL('${base}')">Copiar URL</button>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:12px">El Atajo debe abrir esta URL y pegar al final el texto del SMS o correo (codificado con la acción <b>Codificar URL</b>). La app saca el valor, el comercio y la fecha.</p>
+      <div style="background:var(--surface2);border-radius:10px;padding:12px;font-size:12px;word-break:break-all;color:var(--accent2);font-family:monospace">${base}?add=1&amp;text=</div>
+      <button class="btn btn-outline" style="margin-top:10px" onclick="copyURL('${base}?add=1&text=')">Copiar URL</button>
+      <ol style="font-size:12px;color:var(--muted);margin:12px 0 0 18px;line-height:1.6">
+        <li>Atajos → Automatización → <b>Mensaje</b> (o <b>Correo</b>) que contenga “Compraste”, “Pagaste” o “Compra”. Marca <b>Ejecutar inmediatamente</b>.</li>
+        <li>Acción <b>Codificar URL</b> con el <b>Contenido del mensaje</b>.</li>
+        <li>Acción <b>Texto</b>: pega la URL copiada y al final la variable <b>Texto codificado</b>.</li>
+        <li>Acción <b>Abrir URL</b> con ese texto.</li>
+      </ol>
+    </div>
+
+    <div class="card" style="margin-top:10px">
+      <div class="setting-item" style="border:none;padding:0">
+        <div>
+          <div>Guardar sin confirmar</div>
+          <div class="setting-label">Si la app detecta valor y comercio, guarda el gasto de una vez</div>
+        </div>
+        <input type="checkbox" id="autoSaveToggle" ${localStorage.getItem('gastos_autosave') === '1' ? 'checked' : ''}
+               onchange="localStorage.setItem('gastos_autosave', this.checked ? '1' : '0'); showToast(this.checked ? 'Guardado automático activado' : 'Pedirá confirmación')"
+               style="width:22px;height:22px;accent-color:var(--accent)">
+      </div>
     </div>
 
     <div class="section-title">Prueba manual (simula el Atajo)</div>
     <div class="card">
       <div class="form-group">
-        <label>Comercio</label>
-        <input type="text" id="testMerchant" placeholder="EXITO CENTRO" style="text-transform:uppercase">
+        <label>Pega aquí un SMS o correo del banco</label>
+        <textarea id="testText" rows="4" placeholder="Bancolombia: Compraste $45.900,00 en EXITO COLINA con tu T.Deb *1234, el 13/12/2026 a las 19:20"
+          style="width:100%;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;font:inherit;font-size:13px;resize:vertical"></textarea>
       </div>
-      <div class="form-group">
-        <label>Valor</label>
-        <input type="number" id="testAmount" placeholder="50000" inputmode="decimal">
-      </div>
-      <button class="btn btn-primary" onclick="simulateShortcut()">Simular notificación</button>
+      <button class="btn btn-primary" onclick="simulateShortcut()">Probar lectura</button>
     </div>
 
     <div class="section-title">Datos</div>
@@ -1148,11 +1311,12 @@ function copyURL(url) {
 }
 
 function simulateShortcut() {
-  const merchant = (document.getElementById('testMerchant').value || '').trim();
-  const amount = parseFloat(document.getElementById('testAmount').value);
-  if (!merchant || !amount) { alert('Completa ambos campos'); return; }
+  const text = (document.getElementById('testText').value || '').trim();
+  if (!text) { alert('Pega el texto de una notificación'); return; }
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-  openConfirmModal({ merchant: merchant.toUpperCase(), amount, date: today, note: '' });
+  const parsed = parseBankMessage(text, today);
+  const tx = { merchant: parsed.merchant, amount: parsed.amount, date: parsed.date, note: '', raw: text, isIncome: parsed.isIncome };
+  openConfirmModal({ ...tx, category: incomingCategory(tx) });
 }
 
 function clearAll() {
@@ -1201,17 +1365,39 @@ function showToast(msg) {
 function checkURLParams() {
   const p = new URLSearchParams(window.location.search);
   if (!p.get('add')) return;
-  const merchant = (p.get('merchant') || '').toUpperCase().trim();
-  // Handles: $1,000 / $100,000 / $1,000,000 / 100000 / 1.000.000
-  const rawAmount = (p.get('amount') || '')
-    .replace(/[$\s]/g, '')      // remove $ and spaces
-    .replace(/,/g, '')           // remove commas (thousands separator)
-    .replace(/\./g, '');         // remove dots (thousands separator)
-  const amount = parseFloat(rawAmount) || 0;
-  const date = p.get('date') || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  // El Atajo envía el texto completo del SMS / correo en "text" (o "msg")
+  const text = p.get('text') || p.get('msg') || '';
+  const parsed = parseBankMessage(text, today);
+  const merchant = (p.get('merchant') || '').toUpperCase().trim() || parsed.merchant;
+  const amount = p.get('amount') ? parseAmountCO(p.get('amount')) : parsed.amount;
+  const date = p.get('date') || parsed.date;
   const note = p.get('note') || '';
-  // Show popup even if amount is 0 so user can correct it
-  setTimeout(() => openConfirmModal({ merchant: '', amount, date, note }), 600);
+  // Evita guardar dos veces si Safari recarga la misma URL
+  window.history.replaceState({}, '', window.location.pathname);
+  handleIncoming({ merchant, amount, date, note, raw: text, isIncome: parsed.isIncome });
+}
+
+function incomingCategory(tx) {
+  const learned = suggestCategory(tx.merchant);
+  if (!tx.isIncome) return learned;
+  if (catType(learned) === 'ingreso') return learned;
+  return /NOMINA|SALARIO|PAGO EMPLEADOR/i.test(tx.raw || '') ? 'salario' : 'ingresos_extra';
+}
+
+function handleIncoming(tx) {
+  const category = incomingCategory(tx);
+  const auto = localStorage.getItem('gastos_autosave') === '1';
+  if (auto && tx.amount > 0 && tx.merchant) {
+    learnCategory(tx.merchant, category);
+    addTx({ merchant: tx.merchant, amount: tx.amount, date: tx.date, note: tx.note, category });
+    const c = getCat(category);
+    showToast(`Guardado: ${fmt(tx.amount)} · ${c.icon} ${tx.merchant}`);
+    showPage('dashboard');
+    return;
+  }
+  // Muestra la confirmación aunque falte algo, para corregirlo
+  setTimeout(() => openConfirmModal({ merchant: tx.merchant, amount: tx.amount, date: tx.date, note: tx.note, raw: tx.raw, category }), 600);
 }
 
 // ─── INIT ─────────────────────────────────────────────────────────────────────
