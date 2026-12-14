@@ -518,6 +518,7 @@
 // type: 'gasto' | 'ahorro' | 'inversion'
 const CATEGORIES = [
   { id: 'gastos_fijos',   name: 'Gastos Fijos',   icon: '🏠', color: '#6F8EF2', type: 'gasto' },
+  { id: 'creditos',       name: 'Créditos y TC',  icon: '💳', color: '#A784D6', type: 'gasto' },
   { id: 'mercado',        name: 'Mercado',        icon: '🛒', color: '#3FAE86', type: 'gasto' },
   { id: 'alimentos',      name: 'Alimentos',      icon: '🍽️', color: '#D9A24F', type: 'gasto' },
   { id: 'transporte',     name: 'Transporte',     icon: '🚗', color: '#4F9BD9', type: 'gasto' },
@@ -538,7 +539,8 @@ function catType(id) { return (CATEGORIES.find(c => c.id === id) || {}).type || 
 
 // Keywords for category suggestion
 const CAT_KEYWORDS = {
-  gastos_fijos: ['ARRIENDO','ALQUILER','INMOBILIARIA','CANON','ADMINISTRACION','ADMINISTRACIÓN','HIPOTECA','CUOTA FIJA'],
+  creditos: ['PAGO TARJETA','TARJETA DE CREDITO','TARJETA DE CRÉDITO','PAGO TC','PAGO CREDITO','PAGO CRÉDITO','CREDITO','CRÉDITO','PRESTAMO','PRÉSTAMO','OBLIGACION','OBLIGACIÓN','LIBRANZA','LEASING','HIPOTECA','CUOTA CREDITO'],
+  gastos_fijos: ['ARRIENDO','ALQUILER','INMOBILIARIA','CANON','ADMINISTRACION','ADMINISTRACIÓN','CUOTA FIJA'],
   mercado: ['EXITO','ÉXITO','CARULLA','JUMBO','D1','ARA','METRO','OLIMPICA','OLÍMPICA','COLSUBSIDIO','ALKOSTO','MAKRO','PRICESMART','SURTIMAX','MERQUEO','RAPPI MARKET','LA 14','SUPERINTER'],
   alimentos: ['RESTAURANTE','MCDONALD','KFC','PIZZA','SUBWAY','DOMINOS','BURGER','CAFÉ','CAFE','PANADERIA','PANADERÍA','HELADERIA','SUSHI','ASADERO','FRISBY','EL CORRAL','CREPES','OMA','JUAN VALDEZ','STARBUCKS','TACO','COMIDA','POPSY','ARCHIE'],
   transporte: ['UBER','DIDI','CABIFY','TAXI','METRO','MIO','SITP','TRANSMILENIO','GASOLINA','COMBUSTIBLE','TERPEL','BIOMAX','BRIO','ZEUSS','MOOVIT','RAPPI MOTO','PICAP'],
@@ -699,7 +701,7 @@ function parseDateCO(text, todayISO) {
 // "...por codigo QR desde tu cuenta *4674 a la llave 0089362935 el 04/12"
 function transferRecipient(raw) {
   if (!/(transferiste|pagaste|enviaste|transferencia|pago)/i.test(raw)) return '';
-  const re = /(?:^|\s)[aA]\s+(?!(?:la|las|los|el|tu|su|una?|tus|sus)\s)([^\s$*\d][^$*]*?)(?=\s+(?:el\s+\d|desde\b|por\b|con\b|a\s+las\b)|[.,;]\s|\.?$)/g;
+  const re = /(?:^|\s)[aA]\s+(?!(?:la|las|los|el|tu|su|una?|tus|sus)\s)([^\s$*\d][^$*]*?)(?=\s+(?:el\s+\d|desde\b|por\b|con\b|a\s+las\b)|\s*\*|[.,;]\s|\.?$)/g;
   for (const m of raw.matchAll(re)) {
     const name = cleanMerchant(m[1]);
     if (name && name.length >= 2) return name;
@@ -710,14 +712,20 @@ function transferRecipient(raw) {
   return '';
 }
 
+// Pagos de tarjetas de crédito, créditos, préstamos y obligaciones
+const DEBT_RE = /(?:pago|pagaste|abono|abonaste)\b.{0,60}?\b(?:a\s+|de\s+|tu\s+|la\s+)*(?:tarjeta\s+de\s+cr[eé]dito|tarjeta\s+cr[eé]dito|t\.?\s?cr[eé]d(?:ito)?\b|tc\b|cr[eé]dito|pr[eé]stamo|obligaci[oó]n|libranza|leasing|hipoteca|cr[eé]dito\s+hipotecario|cuota\s+(?:del?\s+)?(?:cr[eé]dito|pr[eé]stamo|carro|moto|veh[ií]culo))/i;
+const PURCHASE_RE = /\b(compraste|compra\s+(?:por|en|aprobada)|transacci[oó]n\s+en)\b/i;
+function isDebtPayment(raw) { return DEBT_RE.test(raw) && !PURCHASE_RE.test(raw); }
+
 function parseBankMessage(text, todayISO) {
   const raw = String(text || '').replace(/\r/g, '').replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').trim();
-  const result = { amount: 0, merchant: '', date: todayISO, isIncome: false, raw };
+  const result = { amount: 0, merchant: '', date: todayISO, isIncome: false, isDebt: false, raw };
   if (!raw) return result;
 
   result.amount = findAmount(raw);
 
-  result.isIncome = INCOME_RE.test(raw);
+  result.isDebt = isDebtPayment(raw);
+  result.isIncome = !result.isDebt && INCOME_RE.test(raw);
 
   result.merchant = /(transferiste|pagaste|enviaste)/i.test(raw) ? transferRecipient(raw) : '';
   for (const re of (result.merchant ? [] : MERCHANT_PATTERNS)) {
@@ -733,6 +741,9 @@ function parseBankMessage(text, todayISO) {
   if (!result.merchant && /retir(o|aste)/i.test(raw)) result.merchant = 'RETIRO CAJERO';
   if (!result.merchant && result.isIncome) result.merchant = /n[oó]mina|salario/i.test(raw) ? 'NÓMINA' : 'INGRESO';
 
+  if (result.isDebt && (!result.merchant || /^(TARJETA|INGRESO|TRANSFERENCIA)/.test(result.merchant))) {
+    result.merchant = /tarjeta|t\.?\s?cr[eé]d|\btc\b/i.test(raw) ? 'PAGO TARJETA DE CRÉDITO' : 'PAGO CRÉDITO';
+  }
   result.date = parseDateCO(raw, todayISO);
   return result;
 }
@@ -1343,7 +1354,7 @@ function renderSettings() {
       <button class="btn btn-primary" onclick="simulateShortcut()">Probar lectura</button>
     </div>
 
-    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.5 · lector de SMS y correos</div>
+    <div style="text-align:center;font-size:11px;color:var(--muted);margin:-4px 0 14px">Versión 3.6 · lector de SMS y correos</div>
 
     <div class="section-title">Datos</div>
     <div class="card">
@@ -1381,7 +1392,7 @@ function simulateShortcut() {
   if (!text) { alert('Pega el texto de una notificación'); return; }
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
   const parsed = parseBankMessage(text, today);
-  const tx = { merchant: parsed.merchant, amount: parsed.amount, date: parsed.date, note: '', raw: text, isIncome: parsed.isIncome };
+  const tx = { merchant: parsed.merchant, amount: parsed.amount, date: parsed.date, note: '', raw: text, isIncome: parsed.isIncome, isDebt: parsed.isDebt };
   openConfirmModal({ ...tx, category: incomingCategory(tx) });
 }
 
@@ -1451,10 +1462,11 @@ function checkURLParams() {
   const note = p.get('note') || '';
   // Evita guardar dos veces si Safari recarga la misma URL
   window.history.replaceState({}, '', window.location.pathname);
-  handleIncoming({ merchant, amount, date, note, raw: text, isIncome: parsed.isIncome, receivedURL: href });
+  handleIncoming({ merchant, amount, date, note, raw: text, isIncome: parsed.isIncome, isDebt: parsed.isDebt, receivedURL: href });
 }
 
 function incomingCategory(tx) {
+  if (tx.isDebt) return 'creditos';
   const learned = suggestCategory(tx.merchant);
   if (!tx.isIncome) return learned;
   if (catType(learned) === 'ingreso') return learned;
@@ -1487,7 +1499,7 @@ async function pasteBankMessage() {
   if (!text) return;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
   const parsed = parseBankMessage(text, today);
-  const tx = { merchant: parsed.merchant, amount: parsed.amount, date: parsed.date, note: document.getElementById('confirmNote').value || '', raw: text, isIncome: parsed.isIncome };
+  const tx = { merchant: parsed.merchant, amount: parsed.amount, date: parsed.date, note: document.getElementById('confirmNote').value || '', raw: text, isIncome: parsed.isIncome, isDebt: parsed.isDebt };
   openConfirmModal({ ...tx, category: incomingCategory(tx) });
   if (!parsed.amount) showToast('No encontré el valor en ese texto');
 }
